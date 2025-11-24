@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import AdminSessionControl from "@/components/admin/session-control"
 import AdminVoterManagement from "@/components/admin/voter-management"
 import AdminResults from "@/components/admin/admin-results"
+import TokenGenerator from "@/components/admin/token-generator"
 
 export default function AdminPage() {
   const [activeSession, setActiveSession] = useState<any>(null)
@@ -66,6 +67,7 @@ export default function AdminPage() {
           <div className="lg:col-span-2">
             {activeSession ? (
               <div className="space-y-6">
+                <TokenGenerator sessionId={activeSession.id} sessionName={activeSession.name} />
                 <AdminVoterManagement sessionId={activeSession.id} />
                 <AdminResults sessionId={activeSession.id} />
               </div>

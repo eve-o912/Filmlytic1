@@ -1,8 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
-import { useRouter } from 'next/navigation'
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { recordVoteOnBlockchain } from "@/lib/blockchain/client"
@@ -21,15 +21,20 @@ interface Film {
 }
 
 export default function VoterFilmSelection({
-  voterId,
-  voterSerial,
+  tokenId,
   sessionId,
-  votingEndsAt,
+  sessionConfig,
 }: {
-  voterId: string
-  voterSerial: string
+  tokenId: string
   sessionId: string
-  votingEndsAt: string
+  sessionConfig: {
+    id: string
+    name: string
+    numberOfChoices: number
+    numberOfWinners: number
+    voteMode?: string | null
+    eventEnd?: string | null
+  }
 }) {
   const router = useRouter()
   const [selectedFilms, setSelectedFilms] = useState<string[]>([])
@@ -40,6 +45,14 @@ export default function VoterFilmSelection({
   const [walletConnected, setWalletConnected] = useState(false)
   const [blockchainTxHash, setBlockchainTxHash] = useState<string>("")
   const [showBlockchainInfo, setShowBlockchainInfo] = useState(false)
+  const maxChoices = sessionConfig?.numberOfChoices ?? 3
+  const numberOfWinners = sessionConfig?.numberOfWinners ?? 3
+  const voteModeLabel = useMemo(() => {
+    if (!sessionConfig?.voteMode) return "multi-select"
+    if (sessionConfig.voteMode === "ranked") return "ranked choice"
+    if (sessionConfig.voteMode === "single") return "single choice"
+    return "multi-select"
+  }, [sessionConfig?.voteMode])
 
   useEffect(() => {
     const fetchFilms = async () => {
@@ -69,9 +82,10 @@ export default function VoterFilmSelection({
   }, [sessionId])
 
   useEffect(() => {
+    if (!sessionConfig?.eventEnd) return
     const calculateTime = () => {
       const now = new Date().getTime()
-      const end = new Date(votingEndsAt).getTime()
+      const end = new Date(sessionConfig.eventEnd as string).getTime()
       const remaining = Math.max(0, end - now)
       setTimeRemaining(remaining)
 
@@ -84,7 +98,7 @@ export default function VoterFilmSelection({
     calculateTime()
     const interval = setInterval(calculateTime, 1000)
     return () => clearInterval(interval)
-  }, [votingEndsAt, router])
+  }, [sessionConfig?.eventEnd, router])
 
   const formatTime = (ms: number) => {
     const totalSeconds = Math.floor(ms / 1000)
@@ -97,15 +111,15 @@ export default function VoterFilmSelection({
     if (selectedFilms.includes(filmId)) {
       setSelectedFilms(selectedFilms.filter((id) => id !== filmId))
     } else {
-      if (selectedFilms.length < 3) {
+      if (selectedFilms.length < maxChoices) {
         setSelectedFilms([...selectedFilms, filmId])
       }
     }
   }
 
   const handleSubmitVotes = async () => {
-    if (selectedFilms.length !== 3) {
-      alert("Please select exactly 3 films")
+    if (selectedFilms.length !== maxChoices) {
+      alert(`Please select exactly ${maxChoices} ${maxChoices === 1 ? "film" : "films"}`)
       return
     }
 
@@ -117,8 +131,9 @@ export default function VoterFilmSelection({
         const film = films.find((f) => f.id === filmId)
         return {
           session_id: sessionId,
-          voter_serial_number: voterSerial,
+          voter_serial_number: tokenId,
           film_id: film?.film_number || 0,
+          vote_rank: selectedFilms.indexOf(filmId) + 1,
           voted_at: new Date().toISOString(),
         }
       })
@@ -131,14 +146,13 @@ export default function VoterFilmSelection({
         throw voteError
       }
 
-      const { error: voterError } = await supabase
-        .from("voters")
-        .update({ has_voted: true, voted_at: new Date().toISOString() })
-        .eq("id", voterId)
-
-      if (voterError) {
-        console.error("[v0] Voter update error:", voterError)
-        throw voterError
+      const tokenResponse = await fetch("/api/vote/use-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tokenId, eventId: sessionId }),
+      })
+      if (!tokenResponse.ok) {
+        throw new Error("Failed to lock token")
       }
 
       console.log("[v0] Votes submitted successfully")
@@ -151,7 +165,7 @@ export default function VoterFilmSelection({
           })
 
           console.log("[v0] Recording to blockchain with film IDs:", filmIds)
-          const txHash = await recordVoteOnBlockchain(voterSerial, filmIds)
+          const txHash = await recordVoteOnBlockchain(tokenId, filmIds)
           console.log("[v0] Blockchain transaction hash:", txHash)
           setBlockchainTxHash(txHash)
           setShowBlockchainInfo(true)
@@ -161,9 +175,7 @@ export default function VoterFilmSelection({
         }
       }
 
-      alert(
-        `Thank you for voting! Your voter ID: ${voterSerial}\n\nLook for your ID on the big screen to confirm your votes were counted.`,
-      )
+      alert(`Thank you for voting! Token: ${tokenId}`)
       router.push("/")
     } catch (error) {
       console.error("[v0] Error submitting votes:", error)
@@ -207,34 +219,58 @@ export default function VoterFilmSelection({
 
       <div className="max-w-6xl mx-auto px-6 py-8 relative z-10">
         {/* Header */}
-        <div className="sticky top-0 z-50 backdrop-blur-xl bg-background/80 border-b border-border/50 -mx-6 mb-8 px-6 py-4 flex justify-between items-center">
+        <div className="sticky top-0 z-50 backdrop-blur-xl bg-background/80 border-b border-border/50 -mx-6 mb-8 px-6 py-4 flex flex-col gap-4 text-center md:flex-row md:items-center md:justify-between md:text-left">
           <Link href="/" className="text-foreground hover:text-muted-foreground transition-colors">
             ← Back
           </Link>
-          <h1 className="text-3xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
-            Cast Your Votes
-          </h1>
+          <div>
+            <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Voting Live</p>
+            <h1 className="text-3xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+              {sessionConfig?.name || "Cast Your Votes"}
+            </h1>
+          </div>
           <WalletConnect onConnected={(addr) => setWalletConnected(true)} />
         </div>
 
         {/* Voter Info Card */}
         <div className="mb-8 p-6 rounded-2xl border border-border/50 bg-card/50 backdrop-blur-sm">
-          <div className="grid grid-cols-3 gap-6 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
             <div>
-              <p className="text-sm text-muted-foreground mb-1">Your Voter ID</p>
-              <p className="text-3xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent font-mono">{voterSerial}</p>
+              <p className="text-sm text-muted-foreground mb-1">Your Token</p>
+              <p className="text-3xl font-black bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent font-mono">{tokenId}</p>
             </div>
             <div className="text-center border-l border-r border-border/50 py-4">
               <p className="text-sm text-muted-foreground mb-1">Votes Selected</p>
-              <p className="text-4xl font-black text-accent">{selectedFilms.length}/3</p>
+              <p className="text-4xl font-black text-accent">
+                {selectedFilms.length}/{maxChoices}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Choose {maxChoices} {maxChoices === 1 ? "film" : "films"}
+              </p>
             </div>
             <div className="text-right">
               <p className="text-sm text-muted-foreground mb-1">Time Remaining</p>
-              <p className={`text-3xl font-mono font-black ${timeRemaining < 300000 ? "text-red-600 dark:text-red-400 animate-pulse" : "text-primary"}`}>
-                {formatTime(timeRemaining)}
+              <p
+                className={`text-3xl font-mono font-black ${
+                  sessionConfig?.eventEnd && timeRemaining < 300000 ? "text-red-600 dark:text-red-400 animate-pulse" : "text-primary"
+                }`}
+              >
+                {sessionConfig?.eventEnd ? formatTime(timeRemaining) : "Open"}
               </p>
             </div>
           </div>
+        </div>
+
+        <div className="mb-6 rounded-2xl border border-border/50 bg-muted/20 p-4 text-sm text-muted-foreground">
+          <p className="font-semibold text-foreground">
+            Instructions • {voteModeLabel}
+          </p>
+          <ul className="mt-2 list-disc pl-5 space-y-1">
+            <li>Select exactly {maxChoices} {maxChoices === 1 ? "film" : "films"}.</li>
+            <li>Your votes help determine the top {numberOfWinners} {numberOfWinners === 1 ? "winner" : "winners"}.</li>
+            {sessionConfig?.voteMode === "ranked" && <li>The order you tap matters. First pick is your top choice.</li>}
+            <li>Watch the live display to confirm your voter ID after submitting.</li>
+          </ul>
         </div>
 
         {/* Films Grid */}
@@ -286,7 +322,7 @@ export default function VoterFilmSelection({
                         : "bg-muted text-foreground hover:bg-primary/20"
                     }`}
                   >
-                    {selectedFilms.includes(film.id) ? "✓ Selected" : "Select Film"}
+                    {selectedFilms.includes(film.id) ? `✓ Slot ${selectedFilms.indexOf(film.id) + 1}` : "Select Film"}
                   </Button>
                 </div>
               </CardContent>
@@ -321,11 +357,11 @@ export default function VoterFilmSelection({
           </Button>
           <Button
             onClick={handleSubmitVotes}
-            disabled={selectedFilms.length !== 3 || submitting}
+            disabled={selectedFilms.length !== maxChoices || submitting}
             size="lg"
             className="bg-gradient-to-r from-primary to-secondary hover:shadow-lg transition-all text-primary-foreground font-bold px-8"
           >
-            {submitting ? "Submitting..." : `Submit Votes`}
+            {submitting ? "Submitting..." : `Submit ${maxChoices === 1 ? "Vote" : "Votes"}`}
           </Button>
         </div>
       </div>

@@ -1,30 +1,170 @@
-# Vote tracking system
+Absolutely! Here’s a **complete README** for your **Token Generation & Voting System**, tailored for production-ready Node.js + Firebase projects. You can drop this into your repo and update it as needed.
 
-*Automatically synced with your [v0.app](https://v0.app) deployments*
+---
 
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/everlyne-wanguis-projects/v0-vote-tracking-system)
-[![Built with v0](https://img.shields.io/badge/Built%20with-v0.app-black?style=for-the-badge)](https://v0.app/chat/pCENAR5CnRD)
+# 🎟 Token-Based Voting System
 
-## Overview
+A secure, scalable system for generating unique voting tokens, distributing them to voters, and ensuring one-person-one-vote integrity. Built with **Node.js**, **Firebase**, and **React** for the admin panel.
 
-This repository will stay in sync with your deployed chats on [v0.app](https://v0.app).
-Any changes you make to your deployed app will be automatically pushed to this repository from [v0.app](https://v0.app).
+---
 
-## Deployment
+## 🔹 Features
 
-Your project is live at:
+### Admin
 
-**[https://vercel.com/everlyne-wanguis-projects/v0-vote-tracking-system](https://vercel.com/everlyne-wanguis-projects/v0-vote-tracking-system)**
+* Generate unique voting tokens for any event.
+* Optional token prefix (e.g., `DOVA-XXXXXX`).
+* Download tokens as CSV or PDF cards.
+* Single QR code for voters to access the voting page.
 
-## Build your app
+### Voter
 
-Continue building your app on:
+* Scan the event QR code.
+* Enter a unique token to vote.
+* Each token can only be used **once**.
+* Tokens are event-specific.
 
-**[https://v0.app/chat/pCENAR5CnRD](https://v0.app/chat/pCENAR5CnRD)**
+### System
 
-## How It Works
+* Backend ensures **duplicate votes are blocked**.
+* Tokens stored in database with `hasVoted` flags.
+* Optional blockchain logging for tamper-proof vote records.
+* Easy to scale to thousands of voters.
 
-1. Create and modify your project using [v0.app](https://v0.app)
-2. Deploy your chats from the v0 interface
-3. Changes are automatically pushed to this repository
-4. Vercel deploys the latest version from this repository
+---
+
+## 🔹 Database Structure
+
+Collection: `tokens`
+
+```json
+{
+  "tokenId": "DOVA-A8Q7F2",
+  "eventId": "EVT01",
+  "hasVoted": false,
+  "assignedTo": null,
+  "createdAt": "timestamp"
+}
+```
+
+---
+
+## 🔹 Installation
+
+1. Clone the repo:
+
+```bash
+git clone https://github.com/yourusername/voting-system.git
+cd voting-system
+```
+
+2. Install dependencies (backend & frontend):
+
+```bash
+npm install
+cd frontend
+npm install
+```
+
+3. Set up Firebase (or preferred database) and update `.env` with credentials.
+
+4. Run backend:
+
+```bash
+npm run dev
+```
+
+5. Run frontend:
+
+```bash
+cd frontend
+npm run dev
+```
+
+---
+
+## 🔹 Backend API
+
+### Generate Tokens
+
+**POST** `/admin/generate-tokens`
+Body:
+
+```json
+{
+  "eventId": "EVT01",
+  "count": 150,
+  "prefix": "DOVA"
+}
+```
+
+Response:
+
+```json
+{
+  "message": "150 tokens generated successfully",
+  "tokens": ["DOVA-A8Q7F2", "DOVA-LP92KG", "..."]
+}
+```
+
+### Validate Token
+
+**POST** `/vote/validate`
+Body:
+
+```json
+{
+  "tokenId": "DOVA-A8Q7F2",
+  "eventId": "EVT01"
+}
+```
+
+Response:
+
+```json
+{
+  "valid": true
+}
+```
+
+---
+
+## 🔹 Frontend (Admin Panel)
+
+* `TokenGenerator.jsx` allows admins to:
+
+  * Specify token count & prefix
+  * Generate tokens
+  * View them immediately
+  * Export to CSV or PDF
+
+---
+
+## 🔹 Security
+
+* Tokens are **random & unguessable**.
+* `hasVoted` ensures **no duplicate voting**.
+* Tokens are **event-specific**.
+* One QR code points to the voting page; only valid tokens grant access.
+* Optional blockchain logging for tamper-proof audit.
+
+---
+
+## 🔹 Future Enhancements
+
+* PDF token cards for offline distribution.
+* Live results dashboard.
+* Smart contract-based vote recording for maximum integrity.
+* Row-level security (RLS) rules in Firebase for advanced control.
+
+---
+
+## 🔹 License
+
+MIT License © 2025 Everlyne Wangui
+
+---
+
+If you want, I can also **add a ready-to-use section in this README for “Generate PDF Token Cards”** with a React/Node snippet you can plug straight into your admin panel. This would make it completely end-to-end.
+
+Do you want me to add that next?
